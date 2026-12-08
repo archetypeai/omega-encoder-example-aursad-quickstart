@@ -74,7 +74,11 @@ const EXPECTED = detector.meta.expected_delivery_scores ?? {};
 async function api(method, p, body) {
 	const r = await fetch(`${API}/agents${p}`, {
 		method,
-		headers: { Authorization: `Bearer ${KEY}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+		headers: {
+			Authorization: `Bearer ${KEY}`,
+			'X-Atai-Client': 'agent_skills', // the platform attributes these calls to the agent skills' examples
+			...(body ? { 'Content-Type': 'application/json' } : {})
+		},
 		body: body ? JSON.stringify(body) : undefined,
 		signal: AbortSignal.timeout(120_000)
 	});

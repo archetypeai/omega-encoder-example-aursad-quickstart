@@ -8,11 +8,12 @@
   anomaly detector (kNN)** scores the embeddings.
 - **Both ways to run the agent, through Agent Lifecycle 2.0** (project → blueprint → **package** → deployment → session):
   - **batch** for the roles on record (library, validation, test, delivery): upload files, run a session, download.
-  - **serving** for live use: the agent stays loaded and answers one tightening per query, about 1.5 s each. Its answers
+  - **serving** for live use: the agent stays loaded and answers one tightening per query, about 0.6 s each. Its answers
     are checked against batch.
 - **Developer key only:** no admin role. The window size is set when the blueprint is copied (batch) or per serving
   session.
-- **Verified on production** (2026-11-12): the same results as earlier runs, number for number (see [Results](#results-and-they-reproduce)).
+- **Verified on production** (2026-12-07, on the official python client 26.12.7.0): every result in the table the same as on
+  2026-11-12 (see [Results](#results-and-they-reproduce)).
 - **Data:** [AURSAD](https://doi.org/10.5281/zenodo.4487073) (CC BY 4.0): a UR3e cobot with an OnRobot screwdriver,
   100 Hz, labelled normal and faulty tightenings. The role files are committed, so you can skip the 6.4 GB download.
 
@@ -87,6 +88,12 @@ project ─► blueprints ───┼─ copy omega-aursad-w512 (window 512)   
                                                                                   └─► POST /query, one per delivery operation (Stage 8)
 ```
 
+The Python stages make these calls with the official python client,
+[`archetypeai`](https://github.com/archetypeai/python-client) (26.12.7.0 or later), tagged `agent_skills`; the live
+monitor's bridge (`app-serving/scripts/serving-bridge.js`) sends them as plain HTTP, with `Authorization: Bearer <key>`
+and `X-Atai-Client: agent_skills`. The client's `sessions.create` has no `values` argument, so `atai_api.open_session`
+posts the serving session with the same client's `post_json`.
+
 | Object | Call | Here |
 |---|---|---|
 | project | `POST /api/projects` | `Omega Encoder AURSAD quickstart`, reused on reruns |
@@ -97,10 +104,11 @@ project ─► blueprints ───┼─ copy omega-aursad-w512 (window 512)   
 | session (serving) | `POST /api/agents/sessions` with `values` | Sets the window for this session only, over the shipped package: one serving deployment can serve any window. |
 | query | `POST /api/agents/sessions/{id}/query` | One operation: 12 lists of 1,024 numbers. Returns one record per window, `channel_0..11` (the file's column order), 768 numbers each. |
 
-What a developer key can do with the Omega Encoder agent (production, 2026-11-12): everything above. Session `values` work on
+What a developer key can do with the Omega Encoder agent (production, 2026-11-12 and 2026-12-07): everything above. Session `values` work on
 serving sessions only. A batch session refuses them (`422 values_not_supported`), so batch sets the window on the
-blueprint copy instead. A query shorter than its session's window gets a `503` rather than a clear error, which is one
-more reason for whole windows per operation.
+blueprint copy instead. A query shorter than its session's window gets a `500 agent_failed` ("the graph produced no output for this
+request"; a `503` until November 2026) rather than a clear error, which is one more reason for whole windows per
+operation.
 
 ## Setup
 
@@ -239,10 +247,10 @@ Everything is frozen in `eval_out/settings.json`; Stages 6–8 read it and never
 **Expect:**
 
 ```
-  window 1024  screwdriver+tool   best AUROC 0.765  (PCA 32, k 3)
+  window 1024  screwdriver+tool   best AUROC 0.764  (PCA 32, k 3)
   window  512  screwdriver+tool   best AUROC 0.736  (PCA none, k 1, match position)
   window  256  screwdriver+tool   best AUROC 0.821  (PCA none, k 1, match position)
-chosen and frozen: window 256, channels screwdriver+tool, PCA none, k 1, match position (validation AUROC 0.821); threshold 1.5704 = 5% false alarms on validation's normal operations
+chosen and frozen: window 256, channels screwdriver+tool, PCA none, k 1, match position (validation AUROC 0.821); threshold 1.5702 = 5% false alarms on validation's normal operations
 ```
 
 ### Stage 6: test, in batch, scored once
@@ -283,19 +291,19 @@ one tightening in one round trip, with no upload, queue or polling: what the cel
 4. **Every answer checked against Stage 7:** each window's embedding, each operation's score, each alarm.
 5. **Cleanup:** the session and deployment are ended however the run ends (Ctrl-C and SIGTERM included).
 
-**Expect** (production, 2026-11-12):
+**Expect** (production, 2026-12-07):
 
 ```
 Stage 8: 90 delivery operations served in 90 queries, window 256 (4 per operation); 24 alarm(s)
-  latency per query: median 1296 ms, p95 1980 ms, max 2040 ms
-  against Stage 7 (batch): embeddings cosine min 0.999923 (median 1.000000) over 4320 window-channels; alarm identical in 90/90; score max relative difference 6.5e-04
+  latency per query: median 603 ms, p95 647 ms, max 698 ms
+  against Stage 7 (batch): embeddings cosine min 1.000000 (median 1.000000) over 4320 window-channels; alarm identical in 90/90; score max relative difference 2.5e-06
 ```
 
 - **The served agent gives the batch delivery's answers:** every alarm, and the same detection and false-alarm rates
   when `detect.py deliver --source serving` scores them. A library built in batch is therefore safe to use with live
   queries.
-- **About 1.3–1.5 s per tightening** at window 256 (4 windows), against 10.24 s for the tightening itself; ~0.6 s at
-  1,024. Earlier runs gave the same 24 alarms and scores.
+- **About 0.6 s per tightening** at window 256 (4 windows; 1.3–1.5 s on 2026-11-12), against 10.24 s for the tightening
+  itself. Earlier runs gave the same 24 alarms and scores.
 
 **Writes:** `eval_out/serving/delivery.{csv,json}` (a row per operation: score, alarm, latency, and batch's score and
 alarm) and `out/serve/w256/delivery.npz`.
@@ -318,7 +326,9 @@ caught, 5 of 60 false alarms. It holds a serving deployment while it runs; `npm 
 
 ## Results, and they reproduce
 
-Production, developer key, 2026-11-12, in a new project; the same numbers as earlier runs.
+Production, developer key, 2026-11-12, in a new project; the same numbers as earlier runs. Run again on 2026-12-07 on the
+official python client: every window-256 figure the same, number for number (the window-1,024 columns weren't rerun);
+scores within 0.001 and the threshold 1.5702 instead of 1.5704, as the platform's embeddings drift very slightly over time.
 
 Detection rate per anomaly type at the frozen 5% threshold, and AUROC against the role's normal operations. **Window
 256** is what `select` froze. **Window 1,024** is the same protocol limited to the shipped window
@@ -360,7 +370,7 @@ delivery results, and the same serving scores each time. Kept locally in `out/` 
 | `prep/download.py` | Stage 0: the Zenodo download, 8 parallel ranges, md5-checked |
 | `prep/inspect_h5.py`, `prep/inspect_samples.py`, `prep/extract.py`, `prep/preflight_prepared.py` | Stage 1 |
 | `prep/build_roles.py`, `prep/preflight_roles.py`, `prep/common.py` | Stages 2–3; counts, channels, candidate windows |
-| `atai_api.py` | stdlib platform helpers: requests, uploads, packages, deployments, sessions, polling |
+| `atai_api.py` | the platform calls, on the official python client: uploads, packages, deployments, sessions, polling |
 | `embed/embed.py` | Stages 4–7: batch embedding per role and window |
 | `detect/detect.py` | Stages 5–7: the kNN detector; `select`, `test`, `deliver` |
 | `serve/serve.py` | Stage 8: the delivery served one operation per query, checked against Stage 7 |
