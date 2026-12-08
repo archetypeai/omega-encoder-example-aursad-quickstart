@@ -47,7 +47,7 @@ the operation's window scores, an embedding space, and the delivery's scores so 
 - **A query is one operation.** A served session keeps nothing between queries, so the bridge
   buffers the operation's 1,024 rows and sends them as one query when the replayer says the
   operation has ended. That is a whole number of windows, and never fewer rows than one window
-  (fewer gets a 503).
+  (fewer gets a 500 `agent_failed`; a 503 until November 2026).
 - **Labels are held back, as in Stage 7.** They go out on `aursad/labels` only when you click
   Reveal labels in Settings, or when the delivery has played to the end. They never colour a
   score: a false alarm looks like one.
