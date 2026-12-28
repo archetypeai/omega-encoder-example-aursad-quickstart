@@ -1,5 +1,7 @@
 # Omega Encoder agent quickstart: screwdriving anomalies (AURSAD)
 
+> **New to Newton?** [Request a free 14-day trial](https://www.archetypeai.io/try-newton?utm_source=github&utm_campaign=free-trial&utm_content=omega-encoder-example-aursad-quickstart&utm_medium=readme) to get an API key. No credit card needed.
+
 ## TL;DR
 
 - **What:** a detector that watches a robot screwdriver's 12 signals and scores how far each tightening is from normal.
